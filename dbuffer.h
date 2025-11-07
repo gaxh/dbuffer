@@ -17,8 +17,8 @@ template<typename Element, size_t BufferSize = 2, size_t RealBufferSize = NextPo
 class DBufferStorage {
 public:
 
-    template<typename F> // F(const Element &)
-    void Read(F &&f) {
+    template<typename F, typename ... Args> // F(const Element &, Args...)
+    void Read(F f, Args && ... args) {
         int next_read_id = m_next_read_id.load(std::memory_order_acquire);
 
         for(int read_id = next_read_id; ; read_id = (read_id - 1 + RealBufferSize) % RealBufferSize) {
@@ -35,15 +35,15 @@ public:
                 continue;
             }
 
-            f((const Element &)ae->e);
+            f((const Element &)ae->e, std::forward<Args>(args) ...);
 
             ae->rw_ref.fetch_sub(1, std::memory_order_release);
             break;
         }
     }
 
-    template<typename F> // F(Element *)
-    void Write(F &&f) {
+    template<typename F, typename ... Args> // F(Element *, Args...)
+    void Write(F f, Args && ... args) {
         int next_read_id = m_next_read_id.load(std::memory_order_acquire);
 
         for(int write_id = (next_read_id + 1) % RealBufferSize ; ; write_id = (write_id + 1) % RealBufferSize) {
@@ -60,7 +60,7 @@ public:
                 continue;
             }
 
-            f(&ae->e);
+            f(&ae->e, std::forward<Args>(args) ...);
 
             m_next_read_id.store(write_id, std::memory_order_release);
             ae->rw_ref.store(0, std::memory_order_release);
@@ -77,5 +77,24 @@ private:
     AlignedElement m_buffer[RealBufferSize];
     alignas(64) std::atomic<int> m_next_read_id = ATOMIC_VAR_INIT(0);
 };
+
+//* compile test
+#include <string>
+
+void Test() {
+
+    DBufferStorage<std::string, 5> dbuffer;
+    int arg = 1;
+
+    dbuffer.Read( [](const std::string &x, int y) {
+
+    }, arg );
+
+    dbuffer.Write( [](std::string *x, int y) {
+
+    }, arg);
+
+}
+// */
 
 #endif
