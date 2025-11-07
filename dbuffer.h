@@ -78,7 +78,7 @@ private:
     alignas(64) std::atomic<int> m_next_read_id = ATOMIC_VAR_INIT(0);
 };
 
-//* compile test
+/* compile test
 #include <string>
 
 void Test() {
